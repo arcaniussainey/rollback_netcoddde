@@ -55,7 +55,6 @@ typedef struct {
     GameState current;                       // start of the frame we haven't simulated yet
     int frame;
 
-    uint8_t prior; // last confirmed/predicted input before the retained frames
     int rollbacks;
     int frames_resimulated;
 } Sim;
@@ -147,9 +146,18 @@ void advance(Sim* sim){
     sim->inputs[idx][1] = guess;
     step(&sim->current,sim->inputs[idx]);
     sim->frame++;
-    if (c >= DELAY){receive(sim,c-DELAY,script_input(1,c-DELAY));}
+
 }
 
+
+// each input arrives once, but not necessarily in the order we made them
+int arrival(int f){return f + 1 + (f*7 % DELAY);}
+
+void deliver(Sim* sim, int now){
+    for (int f=now-DELAY; f<now && f<NUM_FRAMES; f++){
+        if (f>=0 && arrival(f)==now){receive(sim,f,script_input(1,f));}
+    }
+}
 
 int main(){
     static Sim sim;
@@ -157,13 +165,12 @@ int main(){
 
     for (int i = 0; i < NUM_FRAMES; i++){
         advance(&sim);
+        deliver(&sim,i);
     }
 
     // anything still in flight at the end. The last DELAY remote inputs haven't
     // reached us yet, so catch up on those before comparing.
-    for (int f=NUM_FRAMES-DELAY; f<NUM_FRAMES; f++){
-        receive(&sim,f,script_input(1,f));
-    }
+    for (int i=NUM_FRAMES; i<NUM_FRAMES+DELAY; i++){deliver(&sim,i);}
 
 
     // what a machine which waited for every input would have computed
