@@ -50,10 +50,12 @@ typedef struct {
 
 typedef struct {
     GameState states[RING];                  // state at the START of each frame
+    uint8_t known[RING];                    // whether we actually got the remote input
     uint8_t inputs[RING][NUM_PLAYERS];       // inputs we used to simulate each frame
     GameState current;                       // start of the frame we haven't simulated yet
     int frame;
 
+    uint8_t prior; // last confirmed/predicted input before the retained frames
     int rollbacks;
     int frames_resimulated;
 } Sim;
@@ -110,45 +112,42 @@ void resimulate(Sim* sim, int from, int to){
 }
 
 /*
-Advance one frame. The local input is exact, the remote one for THIS frame
-isn't known yet, but the one for frame (c - DELAY) just arrived.
-
-    returns whether we had to roll back
+    For any frame whose input we don't yet have, we use the last input
+    preceding that frame. If we get an input for a frame in the past,
+    we need to correct not only that frame but all predictions based on
+    it (up until the next known input).
 */
-int advance(Sim* sim){
+int receive(Sim* sim, int f, uint8_t in){
     int c = sim->frame;
-    int rb_from = -1;
-
-    int arrived = c - DELAY;
-    if (arrived >= 0){
-        uint8_t real = script_input(1, arrived);
-
-        if (sim->inputs[arrived % RING][1] != real){
-            sim->inputs[arrived % RING][1] = real;
-            rb_from = arrived;
-        }
+    if (f < 0 || f >= c || c-f > RING){return -1;}
+    int idx = f%RING;
+    if (sim->known[idx]){return sim->inputs[idx][1] == in ? 0 : -1;}
+    int changed = sim->inputs[idx][1] != in;
+    sim->known[idx] = 1;
+    sim->inputs[idx][1] = in;
+    for (int i=f+1; i<c && !sim->known[i%RING]; i++){
+        if (sim->inputs[i%RING][1] != in){changed = 1;}
+        sim->inputs[i%RING][1] = in;
     }
-
-    if (rb_from >= 0){
-        resimulate(sim, rb_from, c);
+    if (changed){
+        resimulate(sim,f,c);
         sim->rollbacks++;
-        sim->frames_resimulated += c - rb_from;
-        // we only roll back to the first wrong frame. Anything after it was
-        // built on our guess too, which is why we replay everything up to now.
+        sim->frames_resimulated += c-f;
     }
+    return changed;
+}
 
-    // guess from the newest input we KNOW is real. Copying the previous frame's input
-    // would copy a guess of a guess, and a wrong one would never get corrected.
-    uint8_t guess = arrived >= 0 ? sim->inputs[arrived % RING][1] : 0;
-
-    sim->states[c % RING] = sim->current;
-    sim->inputs[c % RING][0] = script_input(0, c);
-    sim->inputs[c % RING][1] = guess;
-
-    step(&sim->current, sim->inputs[c % RING]);
+void advance(Sim* sim){
+    int c = sim->frame;
+    int idx = c%RING;
+    uint8_t guess = c ? sim->inputs[(c-1)%RING][1] : 0;
+    sim->known[idx] = 0;
+    sim->states[idx] = sim->current;
+    sim->inputs[idx][0] = script_input(0,c);
+    sim->inputs[idx][1] = guess;
+    step(&sim->current,sim->inputs[idx]);
     sim->frame++;
-
-    return rb_from >= 0;
+    if (c >= DELAY){receive(sim,c-DELAY,script_input(1,c-DELAY));}
 }
 
 
@@ -162,15 +161,9 @@ int main(){
 
     // anything still in flight at the end. The last DELAY remote inputs haven't
     // reached us yet, so catch up on those before comparing.
-    int first_wrong = -1;
-    for (int f = NUM_FRAMES - DELAY; f < NUM_FRAMES; f++){
-        uint8_t real = script_input(1, f);
-        if (sim.inputs[f % RING][1] != real){
-            sim.inputs[f % RING][1] = real;
-            if (first_wrong < 0){first_wrong = f;}
-        }
+    for (int f=NUM_FRAMES-DELAY; f<NUM_FRAMES; f++){
+        receive(&sim,f,script_input(1,f));
     }
-    if (first_wrong >= 0){resimulate(&sim, first_wrong, NUM_FRAMES);}
 
 
     // what a machine which waited for every input would have computed
