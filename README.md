@@ -27,3 +27,6 @@ The check at the end is cheap: hash the final state from the rollback run, hash 
 - Both peers rolling back, and what to do when the packets arrive out of order or don't arrive.
 - Detecting desyncs when they do happen. Exchanging checksums every few frames is the usual approach.
 - Anything bigger than two integers per player. Copying the whole state every frame gets expensive fast, so a real game has to think about what actually needs saving.
+
+
+The simulated delay now varies between 1 and 5 frames. Each retained input has a flag telling us whether it was received or guessed. When an input comes in we change subsequent guesses up until the next confirmed input, then resimulate. This still assumes reliable delivery within the retained history. The checksum uses explicit byte order rather than the in-memory representation of the struct.

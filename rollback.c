@@ -67,7 +67,9 @@ void step(GameState* s, uint8_t* in){
 
         // friction. Right shift of a negative int is arithmetic on every compiler we
         // care about, but technically that's implementation defined in C.
-        s->vx[p] -= s->vx[p] >> 4;
+        // equivalent to floor(v/16), without assuming signed right shift
+        int32_t v = s->vx[p];
+        s->vx[p] -= v/16 - (v < 0 && v%16 != 0);
 
         s->x[p] += s->vx[p];
     }
@@ -76,11 +78,15 @@ void step(GameState* s, uint8_t* in){
 // hash the state for the sake of comparing the results of our 2 simulations
 uint32_t checksum(GameState* s){
     uint32_t h = 2166136261u;
-    unsigned char* bytes = (unsigned char*)s;
-
-    for (size_t i = 0; i < sizeof(GameState); i++){
-        h ^= bytes[i];
-        h *= 16777619u;
+    // hash the bytes of each int in a fixed order rather than hashing a struct
+    for (int p=0; p<NUM_PLAYERS; p++){
+        uint32_t vals[2] = {(uint32_t)s->x[p],(uint32_t)s->vx[p]};
+        for (int j=0; j<2; j++){
+            for (int i=0; i<4; i++){
+                h ^= (vals[j] >> (8*i)) & 0xff;
+                h *= 16777619u;
+            }
+        }
     }
 
     return h;
@@ -193,5 +199,5 @@ int main(){
     // right now only one side rolls back, and the "network" is a function call.
     // The next question is what happens when both sides guess, and inputs arrive
     // out of order or not at all.
-    return 0;
+    return checksum(&sim.current) != checksum(&truth);
 }
