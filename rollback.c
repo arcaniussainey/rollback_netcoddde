@@ -65,8 +65,7 @@ void step(GameState* s, uint8_t* in){
         if (in[p] & INPUT_RIGHT){s->vx[p] += FP_ONE / 8;}
         if (in[p] & INPUT_LEFT){s->vx[p] -= FP_ONE / 8;}
 
-        // friction. Right shift of a negative int is arithmetic on every compiler we
-        // care about, but technically that's implementation defined in C.
+        // friction
         // equivalent to floor(v/16), without assuming signed right shift
         int32_t v = s->vx[p];
         s->vx[p] -= v/16 - (v < 0 && v%16 != 0);
@@ -187,7 +186,7 @@ int main(){
         step(&truth, in);
     }
 
-    printf("frames:      %d (input delay %d)\n", NUM_FRAMES, DELAY);
+    printf("frames:      %d (input delay <= %d)\n", NUM_FRAMES, DELAY);
     printf("rollbacks:   %d (%d frames resimulated, %.1f per rollback)\n",
            sim.rollbacks, sim.frames_resimulated,
            sim.rollbacks ? (double)sim.frames_resimulated / sim.rollbacks : 0.0);
@@ -196,8 +195,10 @@ int main(){
            checksum(&sim.current), checksum(&truth),
            checksum(&sim.current) == checksum(&truth) ? "MATCH" : "DIVERGED");
 
-    // right now only one side rolls back, and the "network" is a function call.
-    // The next question is what happens when both sides guess, and inputs arrive
-    // out of order or not at all.
-    return checksum(&sim.current) != checksum(&truth);
+    // we can actually compare the values here too, since we have both states
+    for (int p=0; p<NUM_PLAYERS; p++){
+        if (sim.current.x[p] != truth.x[p] || sim.current.vx[p] != truth.vx[p]){return 1;}
+    }
+    // still only one side rolls back. We don't handle missing inputs yet.
+    return 0;
 }
