@@ -1,6 +1,6 @@
 # Rollback Netcode
 
-This is a small attempt at implementing rollback for a game with 2 players. We'll simplify the game quite a bit for the sake of this, ie: the state of the game is just a few ints and we only need to account for delay on one of the players' inputs.
+This is a small example of implementing rollback for a game with 2 players. We'll simplify the game quite a bit for the sake of this, ie: the state of the game is just a few ints and we only need to account for delay on one of the players' inputs.
 
 ## Using The Project
 
@@ -21,7 +21,7 @@ For that to work, the game must be deterministic: same state and inputs, same re
 
 The check at the end is cheap: hash the final state from the rollback run, hash the state from a run that had all inputs on time, and they should be the same number.
 
-### What's not here yet
+### Possible Improvements
 
 - A real network. Both "players" come from a function, so the remote side never actually guesses.
 - Both peers rolling back, and what to do when the packets arrive out of order or don't arrive.
