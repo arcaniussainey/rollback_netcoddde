@@ -25,12 +25,16 @@ An example of rollback using a VERY simplified game state.
 
     This only works if the simulation is DETERMINISTIC. Same state and
     same inputs must always give the same next state, on every machine.
-    Floating point is a classic way to break that (different compilers
+    Floating point ops are a common way to break that (different compilers
     and CPUs can round differently), so positions are 16.16 fixed point:
     an int32 where the low 16 bits are the fraction.
 
         1.5 in 16.16  =  00000000 00000001 . 10000000 00000000
                       =  0x00018000
+
+    An alternative to this would be utilizing standardized types/typedefs
+    and battling with various compilers (I can't gaurantee this would be)
+    the case but it's likely in practice. However, we skip this :3.
 */
 #define FP_SHIFT 16
 #define FP_ONE (1 << FP_SHIFT)
